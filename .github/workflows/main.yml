@@ -16,30 +16,15 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Unzip Reel Kit
-        run: |
-          mkdir -p temp_kit
-          ZIP_FILE=$(ls REEL_Zip* *.zip 2>/dev/null | head -n 1)
-          unzip -o "$ZIP_FILE" -d temp_kit
-          SUBDIR=$(find temp_kit -maxdepth 3 -name "package.json" -exec dirname {} \; | head -n 1)
-          if [ -n "$SUBDIR" ]; then cp -rn "$SUBDIR"/* . ; fi
-          rm -rf temp_kit
-
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
       - name: Install Dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
           pip install edge-tts requests
-          if [ -f "package.json" ]; then npm install; fi
 
       - name: Generate and Send Reel
         env:
