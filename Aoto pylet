@@ -1,0 +1,45 @@
+name: Auto Daily Remotion Reel
+
+on:
+  schedule:
+    - cron: '30 3 * * *' # रोज़ सुबह 9:00 बजे (IST) अपने आप चलेगा
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  render-reel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          npm install
+          pip install google-generativeai edge-tts requests openai-whisper
+
+      - name: Run Auto Reel Generator
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+          ZAPIER_WEBHOOK: ${{ secrets.ZAPIER_WEBHOOK }}
+        run: python3 auto_pilot.py
+
+      - name: Save Day Count
+        run: |
+          git config --local user.email "bot@github.com"
+          git config --local user.name "Reel Bot"
+          git add day.txt
+          git commit -m "Next day" || exit 0
+          git push
