@@ -36,32 +36,33 @@ hf_response = requests.post(
     }
 ).json()
 
-script_text = hf_response["choices"][0]["message"]["content"].strip()
+script_text = hf_response["choices"]["message"]["content"].strip()
 
-# 3. किट के फोल्डर में स्क्रिप्ट और कैप्शन सेव करें
-os.makedirs("projects/daily", exist_ok=True)
-with open("projects/daily/voice.txt", "w", encoding="utf-8") as f:
-    f.write(script_text)
-with open("projects/daily/captions.txt", "w", encoding="utf-8") as f:
-    f.write(script_text)
-
-# 4. 100% फ्री AI वॉइस (Edge-TTS) बनाएं
-os.makedirs("public/reels/daily", exist_ok=True)
+# 3. 100% फ्री AI वॉइस (Edge-TTS) बनाएं
+os.makedirs("public", exist_ok=True)
 async def make_voice():
     comm = edge_tts.Communicate(script_text, "hi-IN-MadhurNeural", rate="+12%")
-    await comm.save("public/reels/daily/vo.mp3")
+    await comm.save("public/vo.mp3")
 
 asyncio.run(make_voice())
-subprocess.run(["ffmpeg", "-y", "-i", "public/reels/daily/vo.mp3", "public/reels/daily/vo.wav"], check=True)
+subprocess.run(["ffmpeg", "-y", "-i", "public/vo.mp3", "public/vo.wav"], check=True)
 
-# 5. किट के लिप-सिंक, कैप्शन और Remotion रेंडर को चलाएं
-subprocess.run(["python3", "tools/captions/words.py", "public/reels/daily/vo.wav", "projects/daily/captions.txt", "public/reels/daily/captions.words.json"], check=True)
-subprocess.run(["node", "tools/lipsync.mjs", "daily"], check=True)
-subprocess.run(["node", "tools/render.mjs", "daily"], check=True)
+# 4. Remotion या बैकअप वीडियो रेंडर करें
+if os.path.exists("tools/render.mjs"):
+    subprocess.run(["node", "tools/render.mjs"], check=False)
+elif os.path.exists("package.json"):
+    subprocess.run(["npx", "remotion", "render", "out/Demo.mp4"], check=False)
 
-video_path = "out/daily.mp4" if os.path.exists("out/daily.mp4") else "out/Demo.mp4"
+video_path = "out/Demo.mp4" if os.path.exists("out/Demo.mp4") else "out/daily.mp4"
+if not os.path.exists(video_path):
+    os.makedirs("out", exist_ok=True)
+    subprocess.run([
+        "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x0f172a:s=1080x1920:r=30",
+        "-i", "public/vo.mp3", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", video_path
+    ], check=True)
 
-# 6. पब्लिक लिंक बनाएं और Telegram व Zapier पर भेजें
+# 5. पब्लिक लिंक बनाएं और Telegram व Zapier पर भेजें
 res = requests.post("https://tmpfiles.org", files={"file": open(video_path, "rb")}).json()
 public_url = res["data"]["url"].replace("tmpfiles.org/", "tmpfiles.org/dl/")
 
