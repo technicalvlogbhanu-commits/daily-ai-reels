@@ -1,0 +1,55 @@
+name: Daily AI Reel Generator
+
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-send:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Unzip Reel Kit
+        run: |
+          unzip -o *.zip
+          if [ -d "Claude_Reel_mukku" ]; then mv Claude_Reel_mukku/* . ; fi
+          ls -la
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install edge-tts requests faster-whisper
+          if [ -f "package.json" ]; then npm install; fi
+
+      - name: Generate and Send Reel
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+          ZAPIER_WEBHOOK: ${{ secrets.ZAPIER_WEBHOOK }}
+        run: python3 main.py
+
+      - name: Save Day Counter
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add day.txt
+          git commit -m "Update day counter" || exit 0
+          git push
