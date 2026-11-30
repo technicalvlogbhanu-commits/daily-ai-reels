@@ -27,7 +27,7 @@ prompt = f"""तुम एक प्रोफेशनल ऐप डेवलप
 
 सिर्फ बोलने वाली स्क्रिप्ट लिखो, कोई हेडिंग या इमोजी मत डालो।"""
 
-hf_response = requests.post(
+res_hf = requests.post(
     "https://huggingface.co",
     headers={"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"},
     json={
@@ -35,9 +35,12 @@ hf_response = requests.post(
         "messages": [{"role": "user", "content": prompt}],
         "max_tokens": 300
     }
-).json()
+)
 
-script_text = hf_response["choices"][0]["message"]["content"].strip()
+if res_hf.status_code != 200:
+    raise Exception(f"Hugging Face Error ({res_hf.status_code}): {res_hf.text}")
+
+script_text = res_hf.json()["choices"]["message"]["content"].strip()
 
 # 3. 100% फ्री AI वॉइस (Edge-TTS) बनाएं
 os.makedirs("out", exist_ok=True)
@@ -62,18 +65,25 @@ subprocess.run([
     video_path
 ], check=True)
 
-# 5. पब्लिक लिंक बनाएं और Telegram व Zapier पर भेजें
-res = requests.post("https://tmpfiles.org", files={"file": open(video_path, "rb")}).json()
-public_url = res["data"]["url"].replace("tmpfiles.org/", "tmpfiles.org/dl/")
+# 5. सुरक्षित पब्लिक लिंक बनाएं (catbox.moe या tmpfiles)
+public_url = ""
+try:
+    res_up = requests.post("https://catbox.moe", data={"reqtype": "fileupload"}, files={"fileToUpload": open(video_path, "rb")}, timeout=30)
+    if res_up.status_code == 200 and res_up.text.startswith("http"):
+        public_url = res_up.text.strip()
+except Exception:
+    pass
 
 caption = f"🔥 Day {day} | वेबसाइट, ऐप और वीडियो एडिटिंग के लिए संपर्क करें (Play Store पब्लिश सिर्फ ₹3,000 में) — डायरेक्ट लिंक स्टोरी/हाइलाइट में है!\n\n#appdeveloper #websitedesign #videoeditor #freelancer #day{day}"
+full_caption = f"{caption}\n\n🔗 Video Link: {public_url}" if public_url else caption
 
-requests.post(
+# 6. सीधे Telegram पर वीडियो भेजें
+tg_res = requests.post(
     f"https://telegram.org{TELEGRAM_TOKEN}/sendVideo",
-    data={"chat_id": CHAT_ID, "caption": f"{caption}\n\n🔗 Video Link: {public_url}"},
+    data={"chat_id": CHAT_ID, "caption": full_caption},
     files={"video": open(video_path, "rb")}
 )
+print("Telegram Status:", tg_res.status_code, tg_res.text)
 
-if ZAPIER_WEBHOOK:
+if ZAPIER_WEBHOOK and public_url:
     requests.post(ZAPIER_WEBHOOK, json={"video_url": public_url, "caption": caption, "day": day})
-    
