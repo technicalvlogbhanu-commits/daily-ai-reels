@@ -1,6 +1,7 @@
 import os
 import asyncio
 import subprocess
+import textwrap
 import edge_tts
 import requests
 
@@ -15,7 +16,7 @@ day = int(open(day_file).read().strip()) if os.path.exists(day_file) else 1
 with open(day_file, "w") as f:
     f.write(str(day + 1))
 
-# 2. Hugging Face (100% फ्री) से रोज़ नई स्क्रिप्ट तैयार करें
+# 2. Hugging Face (100% फ्री) से रोज़ नई हिंदी स्क्रिप्ट तैयार करें
 prompt = f"""तुम एक प्रोफेशनल ऐप डेवलपर, वेबसाइट डेवलपर और वीडियो एडिटर हो।
 आज तुम्हारी डेली चैलेंज सीरीज़ का 'Day {day}' है।
 एक छोटी, दमदार और तेज़ रफ़्तार Instagram Reel की हिंदी स्क्रिप्ट लिखो (लगभग 35-45 शब्द), जिसमें:
@@ -36,31 +37,30 @@ hf_response = requests.post(
     }
 ).json()
 
-script_text = hf_response["choices"]["message"]["content"].strip()
+script_text = hf_response["choices"][0]["message"]["content"].strip()
 
 # 3. 100% फ्री AI वॉइस (Edge-TTS) बनाएं
-os.makedirs("public", exist_ok=True)
+os.makedirs("out", exist_ok=True)
 async def make_voice():
     comm = edge_tts.Communicate(script_text, "hi-IN-MadhurNeural", rate="+12%")
-    await comm.save("public/vo.mp3")
+    await comm.save("out/vo.mp3")
 
 asyncio.run(make_voice())
-subprocess.run(["ffmpeg", "-y", "-i", "public/vo.mp3", "public/vo.wav"], check=True)
 
-# 4. Remotion या बैकअप वीडियो रेंडर करें
-if os.path.exists("tools/render.mjs"):
-    subprocess.run(["node", "tools/render.mjs"], check=False)
-elif os.path.exists("package.json"):
-    subprocess.run(["npx", "remotion", "render", "out/Demo.mp4"], check=False)
+# 4. स्क्रीन पर लिखने के लिए टेक्स्ट तैयार करें और शानदार रील (1080x1920) रेंडर करें
+wrapped_text = "\n".join(textwrap.wrap(script_text, width=28))
+with open("out/reel_text.txt", "w", encoding="utf-8") as f:
+    f.write(f"DAY {day} CHALLENGE\n\n{wrapped_text}")
 
-video_path = "out/Demo.mp4" if os.path.exists("out/Demo.mp4") else "out/daily.mp4"
-if not os.path.exists(video_path):
-    os.makedirs("out", exist_ok=True)
-    subprocess.run([
-        "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x0f172a:s=1080x1920:r=30",
-        "-i", "public/vo.mp3", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", video_path
-    ], check=True)
+video_path = "out/daily_reel.mp4"
+subprocess.run([
+    "ffmpeg", "-y",
+    "-f", "lavfi", "-i", "color=c=0x0b1120:s=1080x1920:r=30",
+    "-i", "out/vo.mp3",
+    "-vf", "drawtext=fontfile=/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf:textfile=out/reel_text.txt:fontcolor=white:fontsize=46:line_spacing=18:x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.5:boxborderw=30",
+    "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+    video_path
+], check=True)
 
 # 5. पब्लिक लिंक बनाएं और Telegram व Zapier पर भेजें
 res = requests.post("https://tmpfiles.org", files={"file": open(video_path, "rb")}).json()
@@ -76,3 +76,4 @@ requests.post(
 
 if ZAPIER_WEBHOOK:
     requests.post(ZAPIER_WEBHOOK, json={"video_url": public_url, "caption": caption, "day": day})
+    
